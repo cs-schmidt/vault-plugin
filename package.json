@@ -2,13 +2,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "webpack --mode production",
     "build:dev": "webpack --mode development --watch",
-    "build:prod": "webpack --mode production",
-    "clean-code": "npm run lint && npm run format",
-    "lint": "npm run lint:js && npm run lint:css",
-    "lint:js": "eslint --fix .",
-    "lint:css": "stylelint \"**/*.css\" --ignore-path .toolignore --fix",
-    "format": "prettier --ignore-unknown --ignore-path .toolignore --write ."
+    "lint": "npm run lint:js && npm run lint:css && npm run lint:fmt-check",
+    "lint:css": "stylelint \"**/*.css\" --ignore-path .lintignore",
+    "lint:js": "eslint .",
+    "lint:fmt": "prettier --ignore-path .lintignore --ignore-unknown --write .",
+    "lint:fmt-check": "prettier --ignore-path .lintignore --ignore-unknown --check ."
   },
   "devDependencies": {
     "@eslint/compat": "^1.2.0",

@@ -1,0 +1,11 @@
+# Environment Vars
+.env
+
+# Dependencies
+node_modules/
+
+# Version Control
+.git/
+
+# Other
+.temp

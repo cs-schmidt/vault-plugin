@@ -4,7 +4,7 @@ import { includeIgnoreFile } from '@eslint/compat';
 import pluginJs from '@eslint/js';
 import globals from 'globals';
 
-const IGNORE_FILE_PATH = join(import.meta.dirname, '.toolignore');
+const IGNORE_FILE_PATH = join(import.meta.dirname, '.lintignore');
 
 export default [
   // Global/Default options
