@@ -1,32 +1,37 @@
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { includeIgnoreFile } from '@eslint/compat';
-import pluginJs from '@eslint/js';
+import eslintJs from '@eslint/js';
+import { defineConfig } from 'eslint/config';
+import eslintObsidian from 'eslint-plugin-obsidianmd';
 import globals from 'globals';
 
-const IGNORE_FILE_PATH = join(import.meta.dirname, '.lintignore');
+const lintedPaths = {
+  config: '*.{js,mjs,cjs}',
+  source: 'src/**/*.{js,mjs,cjs}',
+};
+const ignoreFilePath = path.join(import.meta.dirname, '.lintignore');
 
-export default [
-  // Global/Default options
-  includeIgnoreFile(IGNORE_FILE_PATH),
-  pluginJs.configs.recommended,
+export default defineConfig([
+  includeIgnoreFile(ignoreFilePath),
 
-  // Source code linting
+  // Global options
   {
-    files: ['src/**/*.{js,mjs,cjs}'],
-    languageOptions: {
-      globals: {
-        ...globals.browser,
-        app: 'readonly',
-      },
-    },
+    files: Object.values(lintedPaths),
+    extends: [eslintJs.configs.recommended],
   },
 
-  // Config file linting
+  // Source code options
   {
-    files: ['*.{js,mjs,cjs}'],
+    files: [lintedPaths.source],
+    extends: [eslintObsidian.configs.recommended],
+  },
+
+  // Config file options
+  {
+    files: [lintedPaths.config],
     languageOptions: {
       globals: globals.node,
     },
   },
-];
+]);
