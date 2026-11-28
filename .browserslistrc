@@ -1,0 +1,3 @@
+# NOTE: Keep manifest's `minAppVersion` aligned with chrome and safari targets.
+chrome >= 112
+safari >= 16.5

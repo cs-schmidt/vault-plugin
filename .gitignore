@@ -2,7 +2,10 @@
 .env
 
 # Dependencies
-**/node_modules/
+node_modules/
+
+# Builds
+dist/
 
 # Other
 **/.temp/
