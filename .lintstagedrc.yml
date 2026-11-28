@@ -1,0 +1,12 @@
+# NOTE: In lint-staged '*' will also match hidden files (dot prefixes).
+
+'*.{js,jsx,ts,tsx,mjs,cjs}':
+  - eslint --fix
+  - prettier --ignore-path .lintignore --write
+
+'*.css':
+  - stylelint --ignore-path .lintignore --fix
+  - prettier --ignore-path .lintignore --write
+
+'!(*.{js,jsx,ts,tsx,mjs,cjs,css})':
+  - prettier --ignore-path .lintignore --ignore-unknown --write
