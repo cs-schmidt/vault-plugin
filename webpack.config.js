@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import CopyPlugin from 'copy-webpack-plugin';
 import CssMinimizerPlugin from 'css-minimizer-webpack-plugin';
-import dotenv from 'dotenv';
+import { configDotenv } from 'dotenv';
 import Joi from 'joi';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
 
@@ -43,90 +43,73 @@ const manifestSchema = Joi.object({
 });
 
 /**
- * Validates and emits `manifest.json`, routing all build assets into a `<manifest.id>/`
- * subfolder and halting emission in watch mode if the manifest becomes invalid or its
- * `id` changes.
+ * Validates and emits `manifest.json` and assets to `<manifest.id>/`. Halts
+ * watch mode if the manifest becomes invalid or its `id` changes.
  */
 class ObsidianBuildFolderPlugin {
-  constructor(manifestPath) {
-    this.manifestPath = manifestPath;
-    this.initialId = null;
+  constructor() {
+    this.folderName = null;
   }
 
   apply(compiler) {
-    compiler.hooks.thisCompilation.tap('ObsidianBuildFolderPlugin', (compilation) => {
-      compilation.fileDependencies.add(this.manifestPath);
+    const { name: pluginName } = this.constructor;
+    const { Compilation, WebpackError, sources } = compiler.webpack;
+
+    compiler.hooks.thisCompilation.tap(pluginName, (compilation) => {
+      compilation.fileDependencies.add(manifestPath);
+
+      const fail = (message, options) =>
+        compilation.errors.push(new WebpackError(message, options));
 
       compilation.hooks.processAssets.tap(
         {
-          name: 'ObsidianBuildFolderPlugin',
-          // Run after CopyPlugin & MiniCssExtractPlugin have added their assets
-          stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_INLINE,
+          name: pluginName,
+          // Rename once all assets exist, before hashing and compression
+          stage: Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE,
         },
         (assets) => {
+          // Parse manifest body
           let manifest;
           try {
-            // 1. Strip UTF-8 BOM from the string BEFORE calling JSON.parse()
-            const raw = fs
-              .readFileSync(this.manifestPath, 'utf-8')
-              .replace(/^\uFEFF/, '');
-            manifest = JSON.parse(raw);
+            // JSON.parse rejects a UTF-8 BOM, ensure it's stripped
+            manifest = JSON.parse(
+              fs.readFileSync(manifestPath, 'utf-8').replace(/^\uFEFF/, ''),
+            );
           } catch (error) {
-            if (error instanceof SyntaxError || error.code === 'ENOENT') {
-              compilation.errors.push(
-                new compiler.webpack.WebpackError(
-                  `manifest could not be read: ${error.message}`,
-                  { cause: error },
-                ),
-              );
-              return;
-            }
-            throw error;
+            if (!(error instanceof SyntaxError) && error.code !== 'ENOENT') throw error;
+            return fail(`Could not read ${manifestPath}: ${error.message}`, {
+              cause: error,
+            });
           }
 
-          const validationResult = manifestSchema.validate(manifest, {
-            abortEarly: false,
-          });
-
-          if (validationResult.error) {
-            const issues = validationResult.error.details
-              .map((issue) => `  - ${issue.message}`)
+          // Validate manifest content
+          const validation = manifestSchema.validate(manifest, { abortEarly: false });
+          if (validation.error) {
+            const issues = validation.error.details
+              .map((issue) => `   - ${issue.message}`)
               .join('\n');
-
-            compilation.errors.push(
-              new compiler.webpack.WebpackError(`manifest is invalid:\n${issues}`),
-            );
-            return;
+            return fail(`Invalid manifest:\n${issues}`);
           }
+          manifest = validation.value;
 
-          manifest = validationResult.value;
-
-          // Capture the initial ID on the first valid compilation
-          if (this.initialId === null) {
-            this.initialId = manifest.id;
-          } else if (manifest.id !== this.initialId) {
-            compilation.errors.push(
-              new compiler.webpack.WebpackError(
-                [
-                  `manifest's id property changed from "${this.initialId}" to "${manifest.id}"`,
-                  'Restart the build, or revert the name',
-                ].join('\n'),
-              ),
+          // Check if eventual folder name changed
+          if (this.folderName == null) this.folderName = validation.value.id;
+          if (manifest.id !== this.folderName)
+            return fail(
+              `Manifest id changed from "${this.folderName}" to "${manifest.id}"\n` +
+                'Restart the build, or revert the id',
             );
-            return;
-          }
 
-          // Move every emitted asset into `<manifest.id>/<filename>`
+          // Move assets under `<manifest.id>/`
           for (const filename of Object.keys(assets)) {
-            if (!filename.startsWith(`${manifest.id}/`)) {
+            if (!filename.startsWith(`${manifest.id}/`))
               compilation.renameAsset(filename, `${manifest.id}/${filename}`);
-            }
           }
 
-          // Emit the validated manifest.json into `<manifest.id>/manifest.json`
+          // Emit manifest
           compilation.emitAsset(
             `${manifest.id}/manifest.json`,
-            new compiler.webpack.sources.RawSource(JSON.stringify(manifest, null, 2)),
+            new sources.RawSource(JSON.stringify(manifest, null, 2)),
           );
         },
       );
@@ -135,56 +118,47 @@ class ObsidianBuildFolderPlugin {
 }
 
 // Load environment variables from local env file
-// NOTE: `dotenv.config()` does not overwrite pre-set environment variables by default.
-const dotenvError = dotenv.config({ path: envFilePath, quiet: true }).error;
+// NOTE: `dotenv.config()` doesn't overwrite pre-set environment variables by
+//       default.
+const dotenvError = configDotenv({ path: envFilePath, quiet: true }).error;
 if (dotenvError && dotenvError.code !== 'ENOENT')
   console.warn(`Warning: Failed to load existing env file: ${dotenvError.message}`);
 
 // Define config
-export default (_, argv) => {
+export default (_, { mode, outputPath }) => {
+  const isProd = mode === 'production';
+
   return {
+    mode,
+    target: 'browserslist',
+    devtool: isProd ? false : 'inline-source-map',
+
     context: rootDir,
-    entry: './src/main.js',
+    entry: './src/main.ts',
     output: {
-      path: resolveOutDir(argv),
+      path: resolveOutDir(outputPath),
       filename: SCRIPT_BUNDLE_NAME,
       library: { type: 'commonjs2' },
     },
-    mode: argv.mode,
-    target: 'browserslist',
-    devtool: argv.mode === 'development' ? 'inline-source-map' : false,
-    externals: [
-      // NOTE: Externals source: https://github.com/obsidianmd/obsidian-sample-plugin.
-      'obsidian',
-      'electron',
-      '@codemirror/autocomplete',
-      '@codemirror/collab',
-      '@codemirror/commands',
-      '@codemirror/language',
-      '@codemirror/lint',
-      '@codemirror/search',
-      '@codemirror/state',
-      '@codemirror/view',
-      '@lezer/common',
-      '@lezer/highlight',
-      '@lezer/lr',
-      ...builtinModules,
-    ],
+
+    resolve: { extensions: ['.ts', '.js'] },
     module: {
       rules: [
         {
-          test: /\.m?js$/i,
+          test: /\.[cm]?ts$/,
           exclude: /node_modules/,
-          use: {
-            loader: 'babel-loader',
-            options: {
-              presets: ['@babel/preset-env'],
-              plugins: [
-                ['polyfill-corejs3', { method: 'usage-pure', version: 'core-js@3.51' }],
-              ],
+          use: [
+            {
+              loader: 'babel-loader',
+              options: {
+                presets: ['@babel/preset-env'],
+                plugins: [
+                  ['polyfill-corejs3', { method: 'usage-pure', version: '3.51' }],
+                ],
+              },
             },
-          },
-          resolve: { fullySpecified: false },
+            { loader: 'ts-loader', options: { onlyCompileBundledFiles: true } },
+          ],
         },
         {
           test: /\.css$/i,
@@ -203,21 +177,40 @@ export default (_, argv) => {
         },
       ],
     },
+    externals: [
+      // Obsidian externals: https://github.com/obsidianmd/obsidian-sample-plugin
+      'obsidian',
+      'electron',
+      '@codemirror/autocomplete',
+      '@codemirror/collab',
+      '@codemirror/commands',
+      '@codemirror/language',
+      '@codemirror/lint',
+      '@codemirror/search',
+      '@codemirror/state',
+      '@codemirror/view',
+      '@lezer/common',
+      '@lezer/highlight',
+      '@lezer/lr',
+      ...builtinModules,
+    ],
+
     plugins: [
-      ...(argv.mode === 'development'
-        ? [
+      ...(isProd
+        ? []
+        : [
             new CopyPlugin({
               patterns: [{ from: '.hotreload', noErrorOnMissing: true }],
             }),
-          ]
-        : []),
+          ]),
       new MiniCssExtractPlugin({ filename: STYLES_BUNDLE_NAME }),
-      new ObsidianBuildFolderPlugin(manifestPath),
+      new ObsidianBuildFolderPlugin(),
     ],
+
     optimization: {
       minimizer: [
         '...',
-        // NOTE: css-minimizer-webpack-plugin only works with certain devtool values.`
+        // NOTE: css-minimizer-webpack-plugin only works with certain devtool values.
         new CssMinimizerPlugin(),
       ],
       emitOnErrors: false,
@@ -225,18 +218,18 @@ export default (_, argv) => {
   };
 };
 
-// ============================================================================
+// =============================================================================
 
 /** Helper to resolve the `output.path` in a Webpack config. */
-function resolveOutDir(argv) {
-  const outDir = (argv?.outputPath || process.env.OUT_DIR || 'dist').trim();
+function resolveOutDir(outputPath) {
+  const outDir = (outputPath || process.env.OUT_DIR || 'dist').trim();
   return path.resolve(expandTilde(outDir));
 }
 
 /** Expands leading `~` in a path string, if present. */
-function expandTilde(value) {
-  if (value === '~') return os.homedir();
-  if (value.startsWith('~/') || value.startsWith('~\\'))
-    return path.join(os.homedir(), value.slice(2));
-  return value;
+function expandTilde(path) {
+  if (path === '~') return os.homedir();
+  if (path.startsWith('~/') || path.startsWith('~\\'))
+    return path.join(os.homedir(), path.slice(2));
+  return path;
 }

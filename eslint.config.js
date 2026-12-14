@@ -6,32 +6,37 @@ import { defineConfig } from 'eslint/config';
 import eslintObsidian from 'eslint-plugin-obsidianmd';
 import globals from 'globals';
 
-const lintedPaths = {
-  config: '*.{js,mjs,cjs}',
-  source: 'src/**/*.{js,mjs,cjs}',
-};
 const ignoreFilePath = path.join(import.meta.dirname, '.lintignore');
+const lintingTargets = {
+  config: '*.{js,ts}',
+  source: 'src/**/*.ts',
+};
 
 export default defineConfig([
   includeIgnoreFile(ignoreFilePath),
 
-  // Global options
+  // Global
   {
-    files: Object.values(lintedPaths),
+    files: Object.values(lintingTargets),
     extends: [eslintJs.configs.recommended],
   },
 
-  // Source code options
+  // Source
   {
-    files: [lintedPaths.source],
+    files: [lintingTargets.source],
     extends: [eslintObsidian.configs.recommended],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
   },
 
-  // Config file options
+  // Config
   {
-    files: [lintedPaths.config],
-    languageOptions: {
-      globals: globals.node,
-    },
+    files: [lintingTargets.config],
+    languageOptions: { globals: globals.node },
   },
 ]);
