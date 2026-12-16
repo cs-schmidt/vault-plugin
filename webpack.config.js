@@ -141,25 +141,35 @@ export default (_, { mode, outputPath }) => {
       library: { type: 'commonjs2' },
     },
 
-    resolve: { extensions: ['.ts', '.js'] },
+    resolve: { extensions: ['.ts', '.tsx', '.js'] },
     module: {
       rules: [
         {
-          test: /\.[cm]?ts$/,
+          test: /\.ts(x)?$/,
           exclude: /node_modules/,
           use: [
             {
               loader: 'babel-loader',
               options: {
-                presets: ['@babel/preset-env'],
+                presets: [
+                  ['@babel/preset-react', { runtime: 'automatic', development: !isProd }],
+                  '@babel/preset-env',
+                ],
                 plugins: [
                   ['polyfill-corejs3', { method: 'usage-pure', version: '3.51' }],
                 ],
               },
             },
-            { loader: 'ts-loader', options: { onlyCompileBundledFiles: true } },
+            {
+              loader: 'ts-loader',
+              options: {
+                // compilerOptions: { jsx: 'preserve' },
+                onlyCompileBundledFiles: true,
+              },
+            },
           ],
         },
+
         {
           test: /\.css$/i,
           use: [
