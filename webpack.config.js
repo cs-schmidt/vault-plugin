@@ -227,9 +227,9 @@ function resolveOutDir(outputPath) {
 }
 
 /** Expands leading `~` in a path string, if present. */
-function expandTilde(path) {
-  if (path === '~') return os.homedir();
-  if (path.startsWith('~/') || path.startsWith('~\\'))
-    return path.join(os.homedir(), path.slice(2));
-  return path;
+function expandTilde(rawPath) {
+  if (rawPath === '~') return os.homedir();
+  if (rawPath.startsWith('~/') || rawPath.startsWith('~\\'))
+    return path.join(os.homedir(), rawPath.slice(2));
+  return rawPath;
 }
