@@ -116,7 +116,11 @@ const TEMPLATE_CONFIG_BY_ENTRY_TYPE = {
   },
 } as const satisfies TemplateConfigByEntryType;
 
-/* Template Parameters */
+/* Template Parameters and Results */
+
+const BLOCK_NAME_REGEX = /^_?[a-z]+$/i;
+const TEMPLATE_PARAM_REGEX = /\{\{ ([_$]?[a-z]+) \}\}/gi;
+const PROVABLE_BLOCK_REGEX = buildBlockRegex('PROVABLE');
 
 interface StableTemplateParams {
   name: string;
@@ -131,16 +135,12 @@ export type EntryTemplateParams =
   | ({ type: 'concept'; bokKey: string } & GraphTemplateParams)
   | ({ type: Exclude<GraphEntryType, 'concept'> } & GraphTemplateParams);
 
-const BLOCK_NAME_REGEX = /^_?[a-z]+$/i;
-const TEMPLATE_PARAM_REGEX = /\{\{ ([_$]?[a-z]+) \}\}/gi;
-const PROVABLE_BLOCK_REGEX = buildBlockRegex('PROVABLE');
-
-/* Public API */
-
 export interface EntryFileData {
   filename: string;
   content: string;
 }
+
+/* Public Functions */
 
 /**
  * Loads the template for an entry type, resolves its conditional blocks and
